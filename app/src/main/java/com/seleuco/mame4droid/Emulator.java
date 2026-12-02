@@ -276,6 +276,7 @@ public class Emulator {
 
     static {
         try {
+            System.loadLibrary("MAME4droid");
             System.loadLibrary("mame4droid-jni");
         } catch (java.lang.Error e) {
             e.printStackTrace();
