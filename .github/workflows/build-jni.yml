@@ -1,5 +1,4 @@
-
-name: Compilar libjni.so + Librerías MAME4droid
+name: Compilar libmame4droid-jni.so + Librerías MAME4droid
 
 on:
   push:
@@ -38,20 +37,31 @@ jobs:
             cp -f app/src/main/jniLibs/arm64-v8a/libMAME4droid.so app/src/main/jni/arm64-v8a/libMAME4droid.so
           fi
 
-          ls -lh app/src/main/jniLibs/armeabi-v7a/ app/src/main/jniLibs/arm64-v8a/
-
-      - name: Compilar libjni.so con ndk-build
+      - name: Compilar libmame4droid-jni.so con ndk-build
         run: |
-          JNI_DIR=$(dirname $(find . -name "Android.mk" | head -n 1))
-          echo "Compilando JNI en: $JNI_DIR"
-          ndk-build -C "$JNI_DIR" NDK_PROJECT_PATH="$(dirname $JNI_DIR)" APP_ABI="armeabi-v7a arm64-v8a" -j$(nproc)
+          PROJECT_DIR="$PWD/app/src/main"
+          APP_MK_FLAG=""
+          if [ -f "$PROJECT_DIR/jni/Application.mk" ]; then
+            APP_MK_FLAG="NDK_APPLICATION_MK=$PROJECT_DIR/jni/Application.mk"
+          fi
+
+          ndk-build \
+            NDK_PROJECT_PATH="$PROJECT_DIR" \
+            APP_BUILD_SCRIPT="$PROJECT_DIR/jni/Android.mk" \
+            $APP_MK_FLAG \
+            APP_PLATFORM=android-21 \
+            APP_ABI="armeabi-v7a arm64-v8a" \
+            -j$(nproc)
 
           mkdir -p out_libs/armeabi-v7a out_libs/arm64-v8a
-          cp -v "$(dirname $JNI_DIR)/libs/armeabi-v7a/"*.so out_libs/armeabi-v7a/
-          cp -v "$(dirname $JNI_DIR)/libs/arm64-v8a/"*.so out_libs/arm64-v8a/
+          cp -vf app/src/main/jniLibs/armeabi-v7a/libMAME4droid.so out_libs/armeabi-v7a/
+          cp -vf app/src/main/jniLibs/arm64-v8a/libMAME4droid.so out_libs/arm64-v8a/
+          cp -vf "$PROJECT_DIR/libs/armeabi-v7a/"*.so out_libs/armeabi-v7a/
+          cp -vf "$PROJECT_DIR/libs/arm64-v8a/"*.so out_libs/arm64-v8a/
+
           ls -lh out_libs/armeabi-v7a/ out_libs/arm64-v8a/
 
-      - name: Subir librerías compiladas (libMAME4droid.so + libjni.so)
+      - name: Subir librerías compiladas (libMAME4droid.so + libmame4droid-jni.so)
         uses: actions/upload-artifact@v4
         with:
           name: librerias-nativas-completas
