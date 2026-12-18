@@ -6,7 +6,7 @@ on:
       release_url:
         description: 'URL directa de libMAME4droid.so en tu Release'
         required: true
-        default: 'https://github.com'
+        default: 'https://github.com/bibigaytan70/MAME4droid_Native02/releases/download/v1.0-armv7-neon/libMAME4droid.so'
 
 jobs:
   build-apk-armv7:
