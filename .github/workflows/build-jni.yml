@@ -29,36 +29,47 @@ jobs:
           ndk-version: r17c
           add-to-path: true
 
-      - name: 4. Descargar libMAME4droid.so (ARMv7 NEON) desde tu Release
+      - name: 4. Descargar y validar libMAME4droid.so desde la Release
         run: |
-          if [ -d "app/src/main" ]; then
-            TARGET_DIR="app/src/main/jniLibs/armeabi-v7a"
-          else
-            TARGET_DIR="libs/armeabi-v7a"
+          curl -L -f -o /tmp/libMAME4droid.so "${{ github.event.inputs.release_url }}"
+          
+          FILE_SIZE=$(stat -c%s /tmp/libMAME4droid.so)
+          echo "Tamaño descargado: $FILE_SIZE bytes"
+          if [ "$FILE_SIZE" -lt 2000000 ]; then
+            echo "ERROR: El archivo descargado es demasiado pequeño ($FILE_SIZE bytes). Revisa la URL de la Release."
+            exit 1
           fi
-          
-          mkdir -p "$TARGET_DIR"
-          wget -q -O "$TARGET_DIR/libMAME4droid.so" "${{ github.event.inputs.release_url }}"
-          
-          # Verificar que descargó el binario real y no un archivo vacío o HTML
-          file "$TARGET_DIR/libMAME4droid.so"
-          ls -lh "$TARGET_DIR/libMAME4droid.so"
 
-      - name: 5. Forzar solo arquitectura armeabi-v7a
-        run: |
-          find . -name "Application.mk" -exec sed -i 's/APP_ABI.*/APP_ABI := armeabi-v7a/g' {} +
-
-      - name: 6. Compilar puente JNI y empaquetar APK
+      - name: 5. Compilar puente JNI (ndk-build) para armeabi-v7a
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
-          if [ -f "jni/Android.mk" ] || [ -f "app/src/main/jni/Android.mk" ]; then
-            JNI_PATH=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
-            ndk-build -C "$JNI_PATH" APP_ABI=armeabi-v7a NDK_LIBS_OUT=../jniLibs 2>/dev/null || true
+          find . -name "Application.mk" -exec sed -i 's/APP_ABI.*/APP_ABI := armeabi-v7a/g' {} +
+          
+          JNI_DIR=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
+          if [ -n "$JNI_DIR" ]; then
+            ndk-build -C "$JNI_DIR" APP_ABI=armeabi-v7a APP_PLATFORM=android-18
+          fi
+
+      - name: 6. Inyectar libMAME4droid.so junto a libmame4droid-jni.so y empaquetar APK
+        run: |
+          # Colocar libMAME4droid.so en todas las posibles carpetas jniLibs / libs de Gradle
+          mkdir -p app/src/main/jniLibs/armeabi-v7a app/src/main/libs/armeabi-v7a
+          cp /tmp/libMAME4droid.so app/src/main/jniLibs/armeabi-v7a/libMAME4droid.so
+          cp /tmp/libMAME4droid.so app/src/main/libs/armeabi-v7a/libMAME4droid.so
+          
+          # Si ndk-build creó libs/ en la raíz, copiarlo ahí también
+          if [ -d "libs/armeabi-v7a" ]; then
+            cp /tmp/libMAME4droid.so libs/armeabi-v7a/libMAME4droid.so
           fi
           
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
+          
+          # Comprobar qué archivos .so quedaron realmente dentro del APK generado
+          APK_FILE=$(find . -name "*.apk" | head -n 1)
+          echo "Contenido de lib/ dentro del APK ($APK_FILE):"
+          unzip -l "$APK_FILE" | grep "\.so"
 
       - name: 7. Subir APK final listo para instalar
         uses: actions/upload-artifact@v4
