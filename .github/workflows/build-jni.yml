@@ -29,6 +29,11 @@ jobs:
           ndk-version: r17c
           add-to-path: true
 
+      - name: 3.5. Instalar dependencia libtinfo5 para NDK r17c
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtinfo5
+
       - name: 4. Descargar y validar libMAME4droid.so desde la Release
         run: |
           curl -L -f -o /tmp/libMAME4droid.so "${{ github.event.inputs.release_url }}"
@@ -48,17 +53,15 @@ jobs:
           
           JNI_DIR=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
           if [ -n "$JNI_DIR" ]; then
-            ndk-build -C "$JNI_DIR" APP_ABI=armeabi-v7a APP_PLATFORM=android-18
+            ndk-build -C "$JNI_DIR" APP_ABI=armeabi-v7a APP_PLATFORM=android-14
           fi
 
       - name: 6. Inyectar libMAME4droid.so junto a libmame4droid-jni.so y empaquetar APK
         run: |
-          # Colocar libMAME4droid.so en todas las posibles carpetas jniLibs / libs de Gradle
           mkdir -p app/src/main/jniLibs/armeabi-v7a app/src/main/libs/armeabi-v7a
           cp /tmp/libMAME4droid.so app/src/main/jniLibs/armeabi-v7a/libMAME4droid.so
           cp /tmp/libMAME4droid.so app/src/main/libs/armeabi-v7a/libMAME4droid.so
           
-          # Si ndk-build creó libs/ en la raíz, copiarlo ahí también
           if [ -d "libs/armeabi-v7a" ]; then
             cp /tmp/libMAME4droid.so libs/armeabi-v7a/libMAME4droid.so
           fi
@@ -66,7 +69,6 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
           
-          # Comprobar qué archivos .so quedaron realmente dentro del APK generado
           APK_FILE=$(find . -name "*.apk" | head -n 1)
           echo "Contenido de lib/ dentro del APK ($APK_FILE):"
           unzip -l "$APK_FILE" | grep "\.so"
