@@ -16,11 +16,11 @@ jobs:
       - name: 1. Clonar código de MAME4droid (App + JNI)
         uses: actions/checkout@v4
 
-      - name: 2. Configurar Java (JDK 11 / 8 compatible con Gradle clásico)
+      - name: 2. Configurar Java (JDK 17 requerido por Gradle 8.0)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '11'
+          java-version: '17'
 
       - name: 3. Instalar Android NDK r17c (para compilar el puente JNI)
         id: setup-ndk
@@ -31,7 +31,6 @@ jobs:
 
       - name: 4. Descargar libMAME4droid.so (ARMv7 NEON) desde tu Release
         run: |
-          # Detectar si el proyecto usa estructura Gradle moderna (app/src/main/jniLibs) o clásica (libs)
           if [ -d "app/src/main" ]; then
             TARGET_DIR="app/src/main/jniLibs/armeabi-v7a"
           else
@@ -41,26 +40,18 @@ jobs:
           mkdir -p "$TARGET_DIR"
           wget -q -O "$TARGET_DIR/libMAME4droid.so" "${{ github.event.inputs.release_url }}"
           
-          # Verificar que descargó el binario real y no una página HTML de error
+          # Verificar que descargó el binario real y no un archivo vacío o HTML
           file "$TARGET_DIR/libMAME4droid.so"
           ls -lh "$TARGET_DIR/libMAME4droid.so"
 
-      - name: 5. Forzar solo arquitectura armeabi-v7a (evita errores de arm64/x86)
+      - name: 5. Forzar solo arquitectura armeabi-v7a
         run: |
-          # Si existe Application.mk en jni/, fijar APP_ABI := armeabi-v7a
           find . -name "Application.mk" -exec sed -i 's/APP_ABI.*/APP_ABI := armeabi-v7a/g' {} +
-          
-          # Si existe build.gradle, asegurar abiFilters 'armeabi-v7a' si aplica
-          if [ -f "app/build.gradle" ]; then
-            echo "Verificando configuración de app/build.gradle..."
-            cat app/build.gradle
-          fi
 
       - name: 6. Compilar puente JNI y empaquetar APK
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
-          # Si usa ndk-build manual antes de Gradle
           if [ -f "jni/Android.mk" ] || [ -f "app/src/main/jni/Android.mk" ]; then
             JNI_PATH=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
             ndk-build -C "$JNI_PATH" APP_ABI=armeabi-v7a NDK_LIBS_OUT=../jniLibs 2>/dev/null || true
@@ -69,7 +60,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: 7. Firmar y subir APK final listo para instalar
+      - name: 7. Subir APK final listo para instalar
         uses: actions/upload-artifact@v4
         with:
           name: MAME4droid-0139u1-ARMv7-NEON
