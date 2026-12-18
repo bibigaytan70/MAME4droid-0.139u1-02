@@ -6,7 +6,7 @@ on:
       release_url:
         description: 'URL directa de libMAME4droid.so en tu Release'
         required: true
-        default: 'https://github.com/bibigaytan70/Mame4droid_Native02cut/releases/download/v1.0-armv7-neon/libMAME4droid.so'
+        default: 'https://github.com'
 
 jobs:
   build-apk-armv7:
@@ -45,10 +45,18 @@ jobs:
             exit 1
           fi
 
-      - name: 5. Compilar puente JNI (ndk-build) para armeabi-v7a
+      - name: 5. Compilar puente JNI y activar extractNativeLibs=true para Gradle 8
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
+          # Forzar extractNativeLibs="true" en AndroidManifest.xml (vital en Gradle 8.0 para que dlopen encuentre libMAME4droid.so)
+          MANIFEST="app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's/android:extractNativeLibs="false"//g' "$MANIFEST"
+            sed -i 's/<application/<application android:extractNativeLibs="true"/g' "$MANIFEST"
+            echo "AndroidManifest.xml parcheado con extractNativeLibs=true"
+          fi
+          
           find . -name "Application.mk" -exec sed -i 's/APP_ABI.*/APP_ABI := armeabi-v7a/g' {} +
           
           JNI_DIR=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
