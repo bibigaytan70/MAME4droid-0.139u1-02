@@ -41,22 +41,14 @@ jobs:
           FILE_SIZE=$(stat -c%s /tmp/libMAME4droid.so)
           echo "Tamaño descargado: $FILE_SIZE bytes"
           if [ "$FILE_SIZE" -lt 2000000 ]; then
-            echo "ERROR: El archivo descargado es demasiado pequeño ($FILE_SIZE bytes). Revisa la URL de la Release."
+            echo "ERROR: El archivo descargado es demasiado pequeño ($FILE_SIZE bytes)."
             exit 1
           fi
 
-      - name: 5. Compilar puente JNI y activar extractNativeLibs=true para Gradle 8
+      - name: 5. Compilar puente JNI (ndk-build) para armeabi-v7a
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
-          # Forzar extractNativeLibs="true" en AndroidManifest.xml (vital en Gradle 8.0 para que dlopen encuentre libMAME4droid.so)
-          MANIFEST="app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i 's/android:extractNativeLibs="false"//g' "$MANIFEST"
-            sed -i 's/<application/<application android:extractNativeLibs="true"/g' "$MANIFEST"
-            echo "AndroidManifest.xml parcheado con extractNativeLibs=true"
-          fi
-          
           find . -name "Application.mk" -exec sed -i 's/APP_ABI.*/APP_ABI := armeabi-v7a/g' {} +
           
           JNI_DIR=$(find . -name "Android.mk" | head -n 1 | xargs dirname)
@@ -64,7 +56,7 @@ jobs:
             ndk-build -C "$JNI_DIR" APP_ABI=armeabi-v7a APP_PLATFORM=android-14
           fi
 
-      - name: 6. Inyectar libMAME4droid.so junto a libmame4droid-jni.so y empaquetar APK
+      - name: 6. Inyectar libMAME4droid.so y empaquetar APK
         run: |
           mkdir -p app/src/main/jniLibs/armeabi-v7a app/src/main/libs/armeabi-v7a
           cp /tmp/libMAME4droid.so app/src/main/jniLibs/armeabi-v7a/libMAME4droid.so
